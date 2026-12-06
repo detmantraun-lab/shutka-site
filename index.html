@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>⚠ ВАС ЗАМЕТИЛИ</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    background: #050000;
+    overflow: hidden;
+    font-family: 'Courier New', Courier, monospace;
+    color: #ff3b3b;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #matrix { position: fixed; inset: 0; z-index: 0; opacity: 0.4; }
+  .scanlines {
+    position: fixed; inset: 0; z-index: 2; pointer-events: none;
+    background: repeating-linear-gradient(0deg,
+      rgba(0,0,0,0.18) 0px, rgba(0,0,0,0.18) 1px,
+      transparent 1px, transparent 3px);
+  }
+  .vignette {
+    position: fixed; inset: 0; z-index: 2; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 35%, rgba(0,0,0,0.85) 100%);
+  }
+  .wrap {
+    position: relative; z-index: 3; height: 100%;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 20px 20px 120px; gap: 14px; text-align: center;
+  }
+  .badge {
+    font-size: 12px; letter-spacing: 5px; color: #ff6b6b;
+    border: 1px solid #ff3333; padding: 5px 14px;
+    animation: blink 1s infinite;
+  }
+  @keyframes blink { 50% { opacity: 0.15; } }
+  h1 {
+    font-size: clamp(34px, 8vw, 88px); font-weight: 900;
+    letter-spacing: 8px; color: #ff1a1a; line-height: 1;
+    text-shadow: 0 0 24px #ff0000, 4px 0 0 #00fff0, -4px 0 0 #ff00ea;
+    animation: glitch 2.6s infinite;
+  }
+  @keyframes glitch {
+    0%, 90%, 100% { transform: translate(0); text-shadow: 0 0 24px #f00, 4px 0 0 #0ff, -4px 0 0 #f0f; }
+    91% { transform: translate(-4px, 1px); text-shadow: 4px 0 #0ff, -4px 0 #f0f; }
+    92% { transform: translate(4px, -1px); text-shadow: -4px 0 #0ff, 4px 0 #f0f; }
+    93% { transform: translate(-2px, 0); text-shadow: 2px 0 #0ff, -2px 0 #f0f; }
+    94% { transform: translate(2px, 1px); text-shadow: -2px 0 #0ff, 2px 0 #f0f; }
+  }
+  .info {
+    display: grid; gap: 4px; font-size: 13px;
+    border: 1px solid rgba(255,50,50,0.4); padding: 10px 16px;
+    background: rgba(20,0,0,0.5); backdrop-filter: blur(2px);
+    max-width: 620px; width: 100%;
+  }
+  .info .row {
+    display: flex; justify-content: space-between; gap: 20px;
+    border-bottom: 1px dashed rgba(255,50,50,0.15); padding: 3px 0;
+  }
+  .info .row:last-child { border: none; }
+  .info .row span:first-child { color: #8a2a2a; }
+  .info .row b { color: #ff5555; font-weight: 700; letter-spacing: 1px; }
+  .info .row b.active { color: #ff2b2b; }
+  .info .row b.active::after { content: ' ●'; animation: blink 0.8s infinite; }
+  .terminal {
+    width: 100%; max-width: 620px; height: 150px;
+    overflow: hidden; text-align: left;
+    font-size: 12px; line-height: 1.55; padding: 10px 16px;
+    border: 1px solid rgba(255,50,50,0.4);
+    background: rgba(0,0,0,0.55); color: #ff7777;
+  }
+  .terminal .ok { color: #3cff6e; }
+  .terminal .warn { color: #ffc800; }
+  .terminal .err { color: #ff2222; font-weight: 700; }
+  .terminal .dim { color: #8a5555; }
+  .progress { width: 100%; max-width: 620px; font-size: 12px; }
+  .progress .label { display: flex; justify-content: space-between; margin-bottom: 5px; color: #ff7777; }
+  .progress .bar {
+    height: 14px; border: 1px solid #ff3333;
+    background: rgba(40,0,0,0.7); position: relative; overflow: hidden;
+  }
+  .progress .bar .fill {
+    height: 100%; width: 0%;
+    background: repeating-linear-gradient(90deg, #ff0000 0 8px, #990000 8px 16px);
+    animation: stripes 0.5s linear infinite;
+    transition: width 0.15s;
+  }
+  @keyframes stripes { to { background-position: 16px 0; } }
+  #closeBtn {
+    position: fixed; bottom: 28px; left: 50%;
+    transform: translateX(-50%);
+    padding: 14px 34px; font-family: inherit;
+    font-size: 16px; font-weight: 900; letter-spacing: 3px;
+    color: #ff2222; background: rgba(30,0,0,0.9);
+    border: 2px solid #ff2222; cursor: pointer; z-index: 10;
+    transition: left 0.22s, top 0.22s, background 0.2s,
+                color 0.2s, box-shadow 0.2s;
+    box-shadow: 0 0 20px rgba(255,0,0,0.5);
+  }
+  #closeBtn:hover {
+    background: #ff2222; color: #000;
+    box-shadow: 0 0 40px rgba(255,0,0,0.9);
+  }
+  #closeBtn.ready {
+    animation: pulse 1s infinite;
+    color: #3cff6e; border-color: #3cff6e;
+    box-shadow: 0 0 30px rgba(60,255,110,0.6);
+  }
+  #closeBtn.ready:hover { background: #3cff6e; color: #000; }
+  @keyframes pulse { 50% { box-shadow: 0 0 40px rgba(60,255,110,0.9); } }
+  .hint {
+    position: fixed; bottom: 90px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px; color: #ff5555; opacity: 0;
+    transition: opacity 0.3s; z-index: 10;
+    white-space: nowrap; pointer-events: none;
+  }
+  .hint.show { opacity: 1; }
+  .final {
+    position: fixed; inset: 0; z-index: 100;
+    background: #050000; display: none;
+    align-items: center; justify-content: center;
+    flex-direction: column; text-align: center;
+    padding: 20px; gap: 22px; color: #ff5555;
+  }
+  .final.show { display: flex; animation: fadeIn 0.6s ease; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .final h2 {
+    font-size: clamp(28px, 6vw, 56px); color: #3cff6e;
+    text-shadow: 0 0 20px rgba(60,255,110,0.6); letter-spacing: 2px;
+  }
+  .final p { font-size: 15px; color: #ff8888; max-width: 520px; line-height: 1.6; }
+  .final .emoji { font-size: 64px; animation: bounce 1.2s infinite; }
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0) rotate(-5deg); }
+    50% { transform: translateY(-14px) rotate(5deg); }
+  }
+  .final button {
+    padding: 14px 32px; font-family: inherit;
+    font-size: 15px; font-weight: 900; letter-spacing: 3px;
+    color: #3cff6e; background: transparent;
+    border: 2px solid #3cff6e; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .final button:hover { background: #3cff6e; color: #000; }
+  .final .small { font-size: 11px; color: #6a2a2a; }
+  @media (max-width: 600px) {
+    .terminal { height: 130px; font-size: 11px; padding: 8px 10px; }
+    .info { font-size: 11px; padding: 8px 10px; }
+    .info .row { gap: 10px; }
+    h1 { letter-spacing: 4px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="matrix"></canvas>
+<div class="scanlines"></div>
+<div class="vignette"></div>
+
+<div class="wrap">
+  <div class="badge">⚠ СИСТЕМА БЕЗОПАСНОСТИ ⚠</div>
+  <h1>ВАС ЗАМЕТИЛИ</h1>
+
+  <div class="info">
+    <div class="row"><span>IP адрес</span><b id="ip">···</b></div>
+    <div class="row"><span>Устройство</span><b id="dev">···</b></div>
+    <div class="row"><span>Браузер</span><b id="br">···</b></div>
+    <div class="row"><span>Камера</span><b class="active">АКТИВНА</b></div>
+    <div class="row"><span>Микрофон</span><b class="active">АКТИВЕН</b></div>
+    <div class="row"><span>Местоположение</span><b>ОПРЕДЕЛЕНО</b></div>
+  </div>
+
+  <div class="terminal" id="term"></div>
+
+  <div class="progress">
+    <div class="label"><span id="progLabel">Сканирование файлов</span><span id="pct">0%</span></div>
+    <div class="bar"><div class="fill" id="fill"></div></div>
+  </div>
+</div>
+
+<div class="hint" id="hint">Кнопка не работает? Попробуйте ещё раз...</div>
+<button id="closeBtn">ЗАКРЫТЬ</button>
+
+<div class="final" id="final">
+  <div class="emoji">😄</div>
+  <h2>ЭТО БЫЛА ШУТКА</h2>
+  <p>Никто тебя не взломал. Камера не активна. Файлы в порядке. IP-адрес ненастоящий.</p>
+  <p>Просто маленький безобидный прикол 😉</p>
+  <button onclick="location.reload()">ИСПУГАТЬСЯ ЕЩЁ РАЗ</button>
+  <div class="small">сделано на HTML/JS и безобидном JavaScript</div>
+</div>
+
+<script>
+/* ===== Матрица ===== */
+const canvas = document.getElementById('matrix');
+const ctx = canvas.getContext('2d');
+const chars = '01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン<>/\\#$%&';
+const fontSize = 16;
+let LW, LH, drops;
+
+function initMatrix() {
+  const dpr = window.devicePixelRatio || 1;
+  LW = innerWidth; LH = innerHeight;
+  canvas.width = LW * dpr;
+  canvas.height = LH * dpr;
+  canvas.style.width = LW + 'px';
+  canvas.style.height = LH + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drops = new Array(Math.floor(LW / fontSize)).fill(1);
+}
+initMatrix();
+addEventListener('resize', initMatrix);
+
+function drawMatrix() {
+  ctx.fillStyle = 'rgba(5, 0, 0, 0.08)';
+  ctx.fillRect(0, 0, LW, LH);
+  ctx.font = fontSize + 'px monospace';
+  for (let i = 0; i < drops.length; i++) {
+    const ch = chars[(Math.random() * chars.length) | 0];
+    const y = drops[i] * fontSize;
+    ctx.fillStyle = Math.random() > 0.97 ? '#ff6666' : '#8a0000';
+    ctx.fillText(ch, i * fontSize, y);
+    if (y > LH && Math.random() > 0.975) drops[i] = 0;
+    drops[i]++;
+  }
+}
+setInterval(drawMatrix, 55);
+
+/* ===== Фейковые данные ===== */
+const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+document.getElementById('ip').textContent =
+  `89.${rnd(10,250)}.${rnd(10,250)}.${rnd(2,250)}`;
+
+const ua = navigator.userAgent;
+let dev = /Mobi|Android|iPhone|iPad/i.test(ua) ? 'Мобильное устройство' : 'Компьютер';
+document.getElementById('dev').textContent = dev + ' · ' + screen.width + '×' + screen.height;
+
+let br = 'Браузер';
+if (/YaBrowser/i.test(ua)) br = 'Yandex';
+else if (/Edg\//i.test(ua)) br = 'Edge';
+else if (/OPR\/|Opera/i.test(ua)) br = 'Opera';
+else if (/Firefox/i.test(ua)) br = 'Firefox';
+else if (/Chrome/i.test(ua)) br = 'Chrome';
+else if (/Safari/i.test(ua)) br = 'Safari';
+document.getElementById('br').textContent = br;
+
+/* ===== Терминал ===== */
+const term = document.getElementById('term');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+const lines = [
+  { t: '> Установка защищённого соединения...', c: 'dim', d: 500 },
+  { t: '> Соединение установлено ✓',            c: 'ok',  d: 700 },
+  { t: '> Обход брандмауэра... успешно ✓',      c: 'ok',  d: 600 },
+  { t: '> Доступ к системе получен ✓',          c: 'ok',  d: 800 },
+  { t: '> Активация веб-камеры... ✓',           c: 'warn', d: 900 },
+  { t: '> Активация микрофона... ✓',            c: 'warn', d: 700 },
+  { t: '> Определение координат... ✓',          c: 'warn', d: 800 },
+  { t: '> Копирование файлов... 1337 найдено',  c: 'err', d: 1000 },
+  { t: '> ВАС ЗАМЕТИЛИ',                        c: 'err', d: 600 },
+];
+
+function pushLine(el) {
+  while (term.children.length >= 8) term.removeChild(term.firstChild);
+  term.appendChild(el);
+}
+
+async function typeLines() {
+  for (const line of lines) {
+    const el = document.createElement('div');
+    el.className = line.c;
+    pushLine(el);
+    for (let i = 0; i < line.t.length; i++) {
+      el.textContent = line.t.slice(0, i + 1);
+      await sleep(12);
+    }
+    await sleep(line.d);
+  }
+  const el = document.createElement('div');
+  el.className = 'err';
+  el.style.animation = 'blink 0.6s infinite';
+  el.textContent = '> НЕ ПЫТАЙТЕСЬ ЗАКРЫТЬ ЭТУ СТРАНИЦУ';
+  pushLine(el);
+}
+typeLines();
+
+/* ===== Прогресс ===== */
+const pctEl = document.getElementById('pct');
+const fillEl = document.getElementById('fill');
+const progLabel = document.getElementById('progLabel');
+const labels = ['Сканирование файлов', 'Копирование данных', 'Отправка на сервер', 'Шифрование', 'Почти готово...', 'Ещё чуть-чуть'];
+let progress = 0, labelIdx = 0;
+
+setInterval(() => {
+  if (progress < 99) {
+    progress += Math.random() * 4;
+    if (progress > 99) progress = 99;
+    pctEl.textContent = Math.floor(progress) + '%';
+    fillEl.style.width = progress + '%';
+  } else if (Math.random() > 0.7) {
+    pctEl.textContent = (99 + Math.random()).toFixed(3) + '%';
+  }
+}, 250);
+
+setInterval(() => {
+  labelIdx = (labelIdx + 1) % labels.length;
+  progLabel.textContent = labels[labelIdx];
+}, 2200);
+
+/* ===== Убегающая кнопка ===== */
+const btn  = document.getElementById('closeBtn');
+const hint = document.getElementById('hint');
+let escapes = 0;
+const MAX_ESCAPES = 4;
+
+function moveButton() {
+  const pad = 16;
+  const maxX = Math.max(pad, innerWidth  - btn.offsetWidth  - pad);
+  const maxY = Math.max(pad, innerHeight - btn.offsetHeight - pad);
+  btn.style.left = (pad + Math.random() * (maxX - pad)) + 'px';
+  btn.style.top  = (pad + Math.random() * (maxY - pad)) + 'px';
+  btn.style.bottom = 'auto';
+  btn.style.transform = 'none';
+}
+
+function armButton() {
+  setTimeout(() => {
+    btn.classList.add('ready');
+    hint.classList.add('show');
+    setTimeout(() => hint.classList.remove('show'), 2600);
+  }, 400);
+}
+
+btn.addEventListener('mouseenter', () => {
+  if (escapes >= MAX_ESCAPES) return;
+  escapes++;
+  moveButton();
+  if (escapes >= MAX_ESCAPES) armButton();
+});
+
+btn.addEventListener('click', () => {
+  if (escapes < MAX_ESCAPES) {
+    escapes++;
+    moveButton();
+    if (escapes >= MAX_ESCAPES) armButton();
+  } else {
+    document.getElementById('final').classList.add('show');
+  }
+});
+</script>
+
+</body>
+</html>
